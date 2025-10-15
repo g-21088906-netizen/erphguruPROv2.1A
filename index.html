@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>eRPH Guru — v2.1 (Fix DSKP + Cetak RPH Sahaja)</title>
+<style>
+:root{
+--bg:#f6f9ff;--ink:#0b1b2b;--muted:#667085;--card:#fff;--border:#e6eef8;--accent:#2563eb
+}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:ui-sans-serif,-apple-system,Segoe UI,Roboto,Helvetica,Arial;color:var(--ink)}
+.container{max-width:1100px;margin:auto;padding:1rem}
+h1{margin:.2rem 0 1rem 0;font-size:1.4rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:1rem;box-shadow:0 8px 22px rgba(10,45,90,.06);margin-bottom:1rem}
+.row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+label{display:flex;flex-direction:column;gap:.35rem;font-size:.95rem}
+input,select,button,textarea{font:inherit;padding:.6rem .8rem;border-radius:.6rem;border:1px solid var(--border)}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+button.ghost{background:transparent}
+.hint{color:var(--muted);font-size:.9rem}
+#panelRPH{background:#fff;border:1px solid var(--border);border-radius:10px;padding:1rem}
+.rph-row{border:1px solid #dfe7f5;border-radius:8px;padding:.6rem .8rem;margin:.5rem 0}
+.rph-title{font-weight:700;margin-bottom:.2rem}
+.badge{display:inline-block;padding:.2rem .5rem;border:1px solid var(--border);border-radius:.5rem;background:#f8fafc}
+hr.sep{border:none;border-top:1px dashed var(--border);margin:.7rem 0}
+@media print{
+body{background:#fff}
+@page{size:A4;margin:14mm}
+body.print-rph-only *:not(#panelRPH):not(#panelRPH *){
+display:none !important;visibility:hidden!important
+}
+body.print-rph-only #panelRPH{display:block!important;visibility:visible!important;position:static!important;box-shadow:none!important;border:none!important}
+}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>eRPH Guru — <span class="hint">v2.1 (Fix DSKP + Cetak RPH Sahaja)</span></h1>
+
+<!-- Profil ringkas (opsyenal) -->
+<section class="card">
+<div class="row">
+<label>Sekolah <input id="school" placeholder="Contoh: SK Contoh Jaya"></label>
+<label>Nama Guru <input id="teacher" placeholder="Contoh: Cikgu Aisyah"></label>
+<label>Emel Guru <input id="teacherEmail" type="email" placeholder="contoh@moe.edu.my"></label>
+</div>
+<div class="hint">Profil disimpan di peranti (localStorage).</div>
+</section>
+
+<!-- Import DSKP -->
+<section class="card">
+<div class="row">
+<label>Import DSKP (CSV)
+<input id="fileDSKP" type="file" accept=".csv">
+</label>
+<span id="lblInfoDSKP" class="badge">Belum import DSKP.</span>
+</div>
+<div class="hint">Kolum disaran: <code>tahun, subjek, unit, tajuk, sk, sp</code>. Sokong koma <em>atau</em> semikolon, juga petikan & literal <code>\r\n</code>.</div>
+</section>
+
+<!-- Borang RPH -->
+<section class="card">
+<h3 style="margin:.2rem 0 .8rem 0">Borang RPH</h3>
+<div class="row">
+<label>Tarikh <input id="tarikh" type="date"></label>
+<label>Kelas <input id="kelas" placeholder="cth: 2 Safa"></label>
+<label>Tahun
+<select id="selTahun"></select>
+</label>
+<label>Subjek
+<select id="selSubjek"></select>
+</label>
+<label>Unit
+<select id="selUnit"></select>
+</label>
+<label>Tajuk
+<select id="selTajuk"></select>
+</label>
+<label>Standard Kandungan (SK)
+<select id="selSK"></select>
+</label>
+<label>Standard Pembelajaran (SP)
+<select id="selSP"></select>
+</label>
+</div>
+<div class="row" style="margin-top:.6rem">
+<label style="flex:1">Objektif PdPc
+<textarea id="obj" rows="3" placeholder="Pada akhir PdPc, murid dapat…"></textarea>
+</label>
+<label>Jenis Pentaksiran
+<select id="assess">
+<option>Formatif</option><option>Sumatif</option><option>Pemerhatian</option><option>Lisan</option><option>Bertulis</option>
+</select>
+</label>
+</div>
+<div class="row" style="margin-top:.8rem;justify-content:space-between">
+<div class="row">
+<button id="btnPrintRPH" class="ghost">Cetak RPH Sahaja</button>
+<button id="btnRefresh" class="ghost">Segar Semula Pratonton</button>
+</div>
+<span class="hint">Pratonton RPH di bawah akan ikut pilihan dropdown ini.</span>
+</div>
+</section>
+
+<!-- Panel RPH (untuk cetak) -->
+<section id="panelRPH" class="card">
+<div class="row" style="justify-content:space-between;align-items:center">
+<strong>Rekod Pengajaran Harian (RPH)</strong>
+<span id="lblMetaTop" class="hint"></span>
+</div>
+<hr class="sep">
+<div class="rph-row">
+<div class="rph-title">Tarikh</div>
+<div id="pTarikh">—</div>
+</div>
+<div class="rph-row">
+<div class="rph-title">Kelas & Subjek</div>
+<div id="pKelas">—</div>
+<div id="pSubjek" style="margin-top:.2rem">—</div>
+</div>
+<div class="rph-row">
+<div class="rph-title">Unit & Tajuk</div>
+<div id="pUnit">—</div>
+<div id="pTajuk" style="margin-top:.2rem">—</div>
+</div>
+<div class="rph-row">
+<div class="rph-title">Standard Kandungan (SK)</div>
+<div id="pSK">—</div>
+</div>
+<div class="rph-row">
+<div class="rph-title">Standard Pembelajaran (SP)</div>
+<div id="pSP">—</div>
+</div>
+<div class="rph-row">
+<div class="rph-title">Objektif PdPc</div>
+<div id="pObj">—</div>
+</div>
+<div class="rph-row">
+<div class="rph-title">Pentaksiran</div>
+<div id="pAssess">—</div>
+</div>
+<hr class="sep">
+<div class="row" style="justify-content:space-between">
+<div class="hint" id="pSchool">Sekolah: —</div>
+<div class="hint" id="pTeacher">Guru: —</div>
+</div>
+</section>
+</div>
+
+<script>
+// ===== util ringkas =====
+const $ = (sel)=>document.querySelector(sel);
+const getEl = id => document.getElementById(id);
+const clearSel = (sel)=>{ sel.innerHTML=''; };
+const addOpts = (sel, arr, labelKey='label')=>{
+arr.forEach((row, i)=>{
+const opt=document.createElement('option');
+opt.textContent = row[labelKey];
+opt.value = i; // guna index stabil
+sel.appendChild(opt);
+});
+if(arr.length) sel.selectedIndex = 0;
+};
+const unique = a=>[...new Set(a)];
+const norm = s => String(s||'').trim();
+const today = ()=> new Date().toISOString().slice(0,10);
+
+// ===== simpan profil ringkas =====
+const KEY_PROFILE='erph_profile_v21';
+function loadProfile(){ try{return JSON.parse(localStorage.getItem(KEY_PROFILE)||'null')}catch(e){return null} }
+function saveProfile(p){ localStorage.setItem(KEY_PROFILE, JSON.stringify(p)); }
+let profile = loadProfile() || {school:'', teacher:'', email:''};
+['school','teacher','teacherEmail'].forEach(id=>{
+getEl(id).value = profile[id==='teacherEmail'?'email':id] || '';
+getEl(id).addEventListener('input', ()=>{
+profile.school = getEl('school').value||'';
+profile.teacher = getEl('teacher').value||'';
+profile.email = getEl('teacherEmail').value||'';
+saveProfile(profile); refreshPreview();
+});
+});
+
+// ===== set tarikh default =====
+getEl('tarikh').value = today();
+
+// ===== parser CSV lebih kebal =====
+function parseFlexibleCSV(text){
+text = String(text||'').replace(/\\r\\n/g, '\r\n');
+const first = text.split(/\r?\n/)[0]||'';
+const delim = ((first.match(/;/g)||[]).length>(first.match(/,/g)||[]).length) ? ';' : ',';
+const lines = text.split(/\r?\n/).filter(l=>l.trim().length>0);
+if(!lines.length) return [];
+const headers = splitRow(lines[0],delim).map(h=>h.trim().toLowerCase());
+const out=[];
+for(let i=1;i<lines.length;i++){
+const cells = splitRow(lines[i],delim);
+if(cells.length===1) continue;
+const row={};
+headers.forEach((h,j)=>row[h]=(cells[j]??'').trim());
+out.push(row);
+}
+return out;
+}
+function splitRow(line, delim){
+let out=[], cur='', q=false;
+for(let i=0;i<line.length;i++){
+const ch=line[i];
+if(ch=='"'){ if(q && line[i+1]=='"'){cur+='"'; i++;} else q=!q; }
+else if(ch==delim && !q){ out.push(cur); cur=''; }
+else cur+=ch;
+}
+out.push(cur);
+return out;
+}
+
+// ===== struktur data selepas import =====
+let DSKP_ROWS = []; // mentah
+let DSKP = {byYear:{}}; // diindeks
+
+function buildDSKPIndexes(){
+DSKP = { byYear:{} };
+DSKP_ROWS.forEach(r=>{
+const tahun = norm(r.tahun);
+const subjek = norm(r.subjek);
+const unit = norm(r.unit);
+const tajuk = norm(r.tajuk);
+const sk = norm(r.sk);
+const sp = norm(r.sp);
+if(!tahun || !subjek || !unit) return;
+
+DSKP.byYear[tahun] ||= { subjects:{} };
+const Y = DSKP.byYear[tahun];
+
+Y.subjects[subjek] ||= { units:[], titlesByUnit:{}, skByUnit:{}, spByUnit:{} };
+const S = Y.subjects[subjek];
+
+if(!S.units.includes(unit)) S.units.push(unit);
+S.titlesByUnit[unit] ||= [];
+S.skByUnit[unit] ||= [];
+S.spByUnit[unit] ||= [];
+if(tajuk && !S.titlesByUnit[unit].includes(tajuk)) S.titlesByUnit[unit].push(tajuk);
+if(sk && !S.skByUnit[unit].includes(sk)) S.skByUnit[unit].push(sk);
+if(sp && !S.spByUnit[unit].includes(sp)) S.spByUnit[unit].push(sp);
+});
+
+// sort bacaan sedap
+for(const tahun of Object.keys(DSKP.byYear)){
+const subjMap = DSKP.byYear[tahun].subjects;
+for(const subj of Object.keys(subjMap)){
+subjMap[subj].units.sort((a,b)=>a.localeCompare(b,'ms'));
+for(const k of Object.keys(subjMap[subj].titlesByUnit)){
+subjMap[subj].titlesByUnit[k].sort((a,b)=>a.localeCompare(b,'ms'));
+}
+for(const k of Object.keys(subjMap[subj].skByUnit)){
+subjMap[subj].skByUnit[k].sort((a,b)=>a.localeCompare(b,'ms'));
+}
+for(const k of Object.keys(subjMap[subj].spByUnit)){
+subjMap[subj].spByUnit[k].sort((a,b)=>a.localeCompare(b,'ms'));
+}
+}
+}
+}
+
+// ===== hook import DSKP =====
+getEl('fileDSKP').addEventListener('change', (e)=>{
+const f=e.target.files[0]; if(!f) return;
+const r=new FileReader();
+r.onload=()=>{
+DSKP_ROWS = parseFlexibleCSV(r.result);
+buildDSKPIndexes();
+const years=unique(DSKP_ROWS.map(x=>norm(x.tahun))).filter(Boolean).length;
+const subjects=unique(DSKP_ROWS.map(x=>norm(x.subjek))).filter(Boolean).length;
+getEl('lblInfoDSKP').textContent = `DSKP dimuatkan: ${DSKP_ROWS.length} rekod · Tahun: ${years} · Subjek: ${subjects}.`;
+fillYears();
+refreshPreview();
+};
+r.readAsText(f);
+});
+
+// ===== isi dropdown mengikut aliran =====
+const selTahun = getEl('selTahun');
+const selSubjek = getEl('selSubjek');
+const selUnit = getEl('selUnit');
+const selTajuk = getEl('selTajuk');
+const selSK = getEl('selSK');
+const selSP = getEl('selSP');
+
+function clearMany(ids){ ids.forEach(id=>clearSel(getEl(id))); }
+function getSelText(sel){ return (sel && sel.selectedIndex>=0) ? sel.options[sel.selectedIndex].textContent : ''; }
+
+function fillYears(){
+clearSel(selTahun);
+const years = Object.keys(DSKP.byYear).sort((a,b)=>+a-+b);
+addOpts(selTahun, years.map(y=>({label:y})));
+fillSubjects();
+}
+function fillSubjects(){
+clearSel(selSubjek);
+const tahun = getSelText(selTahun);
+const Y = DSKP.byYear[tahun];
+if(!Y){ clearMany(['selSubjek','selUnit','selTajuk','selSK','selSP']); return; }
+const subs = Object.keys(Y.subjects).sort((a,b)=>a.localeCompare(b,'ms')).map(s=>({label:s}));
+addOpts(selSubjek, subs);
+fillUnits();
+}
+function fillUnits(){
+clearSel(selUnit);
+const tahun = getSelText(selTahun);
+const subjek = getSelText(selSubjek);
+const S = DSKP.byYear[tahun]?.subjects[subjek];
+if(!S){ clearMany(['selUnit','selTajuk','selSK','selSP']); return; }
+addOpts(selUnit, S.units.map(u=>({label:u})));
+fillTitlesSkSp();
+}
+function fillTitlesSkSp(){
+const tahun = getSelText(selTahun);
+const subjek = getSelText(selSubjek);
+const unit = getSelText(selUnit);
+const S = DSKP.byYear[tahun]?.subjects[subjek];
+
+const titles = (S?.titlesByUnit?.[unit] || []).map(x=>({label:x}));
+const sks = (S?.skByUnit?.[unit] || []).map(x=>({label:x}));
+const sps = (S?.spByUnit?.[unit] || []).map(x=>({label:x}));
+
+clearSel(selTajuk); clearSel(selSK); clearSel(selSP);
+addOpts(selTajuk, titles);
+addOpts(selSK, sks);
+addOpts(selSP, sps);
+refreshPreview();
+}
+
+// perubahan dropdown → segar semula
+['selTahun','selSubjek'].forEach(id=>{
+getEl(id).addEventListener('change', ()=>{
+if(id==='selTahun') fillSubjects(); else fillUnits();
+});
+});
+selUnit.addEventListener('change', ()=>{ fillTitlesSkSp(); });
+[selTajuk, selSK, selSP].forEach(el=> el.addEventListener('change', refreshPreview));
+['tarikh','kelas','obj','assess'].forEach(id=> getEl(id).addEventListener('input', refreshPreview));
+
+// ===== cetak RPH sahaja =====
+getEl('btnPrintRPH').addEventListener('click', ()=>{
+document.body.classList.add('print-rph-only');
+window.print();
+setTimeout(()=>document.body.classList.remove('print-rph-only'), 800);
+});
+
+// butang segar semula
+getEl('btnRefresh').addEventListener('click', refreshPreview);
+
+// ===== pratonton RPH =====
+function refreshPreview(){
+const tarikh = getEl('tarikh').value || '—';
+const kelas = norm(getEl('kelas').value) || '—';
+const tahun = getSelText(selTahun) || '—';
+const subjek = getSelText(selSubjek) || '—';
+const unit = getSelText(selUnit) || '—';
+const tajuk = getSelText(selTajuk) || '—';
+const sk = getSelText(selSK) || '—';
+const sp = getSelText(selSP) || '—';
+const obj = norm(getEl('obj').value) || '—';
+const assess = getEl('assess').value || '—';
+
+getEl('lblMetaTop').textContent = `${profile.school||'—'} • ${profile.teacher||'—'} • ${new Date().toLocaleDateString('ms-MY',{weekday:'long',year:'numeric',month:'short',day:'2-digit'})}`;
+
+getEl('pTarikh').textContent = tarikh;
+getEl('pKelas').textContent = `Kelas: ${kelas}`;
+getEl('pSubjek').textContent = `Subjek: ${subjek} (Tahun ${tahun})`;
+getEl('pUnit').textContent = `Unit: ${unit}`;
+getEl('pTajuk').textContent = `Tajuk: ${tajuk}`;
+getEl('pSK').textContent = sk;
+getEl('pSP').textContent = sp;
+getEl('pObj').textContent = obj;
+getEl('pAssess').textContent = assess;
+getEl('pSchool').textContent = `Sekolah: ${profile.school||'—'}`;
+getEl('pTeacher').textContent = `Guru: ${profile.teacher||'—'}`;
+}
+
+// mula
+refreshPreview();
+</script>
+</body>
+</html>
